@@ -39,6 +39,14 @@ revoked_logins = Table(
 )
 
 
+def normalize_url(url):
+    """postgresql:// は psycopg2 で使う（SQLAlchemy 2.1 の既定は psycopg 3 で、入れていない）"""
+    for prefix in ('postgres://', 'postgresql://'):
+        if url.startswith(prefix):
+            return 'postgresql+psycopg2://' + url[len(prefix):]
+    return url
+
+
 def now():
     return datetime.now(timezone.utc)
 
@@ -51,8 +59,7 @@ def _as_utc(dt):
 
 class Database:
     def __init__(self, url):
-        if url.startswith('postgres://'):
-            url = 'postgresql://' + url[len('postgres://'):]
+        self.url = url = normalize_url(url)
         self.engine = create_engine(url, pool_pre_ping=True, future=True)
         self._ready = False
 

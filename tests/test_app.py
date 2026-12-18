@@ -188,3 +188,10 @@ def test_base_character_image_is_offered(client):
     """static/character/base.* があれば、画面にその絵を渡す（表情はその絵に重ねて作る）"""
     html = client.get('/').get_data(as_text=True)
     assert 'character/base.webp' in html
+
+
+def test_postgres_url_uses_psycopg2():
+    from concierge.db import normalize_url
+    assert normalize_url('postgresql://a:b@db:5432/x') == 'postgresql+psycopg2://a:b@db:5432/x'
+    assert normalize_url('postgres://a:b@db/x') == 'postgresql+psycopg2://a:b@db/x'
+    assert normalize_url('sqlite:///x.db') == 'sqlite:///x.db'
