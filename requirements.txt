@@ -1,3 +1,7 @@
 flask==3.0.0
 gunicorn==21.2.0
 psycopg2-binary==2.9.9
+SQLAlchemy==2.1.10
+Authlib==1.9.12
+requests==2.34.2
+google-genai==3.11.1

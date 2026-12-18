@@ -8,6 +8,17 @@ services:
       - "${WEB_PORT:-8080}:8000"
     environment:
       DATABASE_URL: postgresql://app:app@db:5432/samurai_concierge_app
+      # 以下はサーバーの ~/apps/samurai-concierge-app/.env に書く（README を参照）
+      SECRET_KEY: ${SECRET_KEY:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-1}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-}
+      GEMINI_VOICE: ${GEMINI_VOICE:-}
+      CHARACTER_NAME: ${CHARACTER_NAME:-}
+      OFFICE_NAME: ${OFFICE_NAME:-}
     depends_on:
       - db
     restart: unless-stopped

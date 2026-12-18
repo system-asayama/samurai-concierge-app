@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block body %}
+<div class="app" id="app"
+     data-character-name="{{ cfg.CHARACTER_NAME }}"
+     data-gemini-ready="{{ '1' if gemini_ready else '0' }}">
+  <header class="topbar">
+    <div class="who">
+      <strong>{{ cfg.CHARACTER_NAME }}</strong>
+      <span class="muted">{{ user.tenant_name or '' }} {{ user.name or '' }}さん</span>
+    </div>
+    <nav>
+      <a href="{{ url_for('history') }}">記録</a>
+      {% if can_switch %}<a href="{{ url_for('auth.switch_tenant') }}">会社を切替</a>{% endif %}
+      <form method="post" action="{{ url_for('auth.logout') }}"><button class="link">ログアウト</button></form>
+    </nav>
+  </header>
+
+  <main class="stage">
+    <div class="character" id="character" data-character data-expression="idle" data-images='{{ images|tojson }}'></div>
+    <div class="status" id="status">「話す」を押して、声で話しかけてください</div>
+    <div class="caption" id="caption" aria-live="polite"></div>
+  </main>
+
+  <section class="log" id="log" aria-label="会話"></section>
+
+  <footer class="controls">
+    <form id="text-form" class="text-form" autocomplete="off">
+      <input id="text-input" type="text" placeholder="文字で送ることもできます" disabled>
+      <button class="btn" id="text-send" disabled>送信</button>
+    </form>
+    <div class="buttons">
+      <button class="btn round" id="mute" disabled title="マイクを止める">🎙️</button>
+      <button class="btn primary big" id="talk">話す</button>
+    </div>
+    <p class="note">AI の回答は参考です。税金の判断は担当の税理士が行います。会話は記録され、事務所が確認することがあります。</p>
+  </footer>
+</div>
+<script src="{{ url_for('static', filename='js/character.js') }}"></script>
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}会話の記録{% endblock %}
+{% block body %}
+<header class="topbar">
+  <a href="{{ url_for('index') }}" class="back">← もどる</a>
+  <strong>会話の記録</strong>
+  <span></span>
+</header>
+<main class="history">
+  {% for c in conversations %}
+    <section class="conv">
+      <h2>{{ c.started_at.strftime('%Y-%m-%d %H:%M') }}（UTC）{% if c.tenant_name %} ・ {{ c.tenant_name }}{% endif %}</h2>
+      {% for m in c.messages %}
+        <p class="msg {{ m.role }}"><span class="who">{{ 'あなた' if m.role == 'user' else cfg.CHARACTER_NAME }}</span>{{ m.text }}</p>
+      {% else %}
+        <p class="muted">（発言の記録はありません）</p>
+      {% endfor %}
+    </section>
+  {% else %}
+    <p class="muted">まだ会話の記録はありません。</p>
+  {% endfor %}
+</main>
+{% endblock %}

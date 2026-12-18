@@ -1,6 +1,6 @@
-from flask import Flask
-app = Flask(__name__)
+from concierge import create_app
 
-@app.route("/")
-def index():
-    return "<h1>🐳 samurai-concierge-app</h1><p>Compose: web + db</p>"
+app = create_app()
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=8000, debug=True)
