@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block body %}
 <main class="center-card">
-  <div class="welcome-char" data-character data-expression="happy"></div>
+  <div class="welcome-char" data-character data-expression="happy" data-images='{{ images|tojson }}'></div>
   <h1>{{ cfg.CHARACTER_NAME }}</h1>
   <p>{{ cfg.OFFICE_NAME }}の AI アシスタントです。声で話しかけてください。</p>
   <a class="btn primary" href="{{ url_for('auth.login') }}">ログインして話す</a>

@@ -52,15 +52,18 @@
 
 ### キャラクター
 
-組み込みのキャラクターは、サムライがモチーフの「サムライくん」（ちょんまげ・桜の家紋の羽織・刀・扇子）。
+キャラクターは、兜・紋付のジャケット・白い手袋のサムライ「サムライくん」。
+絵は `concierge/static/character/base.webp`（背景を透明にしたもの）1 枚で、12 の表情はこの絵に
+目・口（口パク）・効果（桜・汗・！など）を重ね、体の傾き・跳ねる動きを付けて作っている。
 
 ![12 の表情](docs/character-expressions.png)
 
-### キャラクターの絵を差し替える
+### 表情ごとの絵に差し替える
 
-`concierge/static/character/<表情>.png`（webp・jpg・svg も可）に置く
+表情ごとに描いた絵がある場合は `concierge/static/character/<表情>.png`（webp・jpg・svg も可）に置く
 （`idle` `listening` `thinking` `speaking` `neutral` `happy` `laugh` `surprised` `worried` `apologize` `explain` `cheer`）。
-置いた表情だけ絵になり、無い表情は組み込みの SVG で描く。
+置いた表情だけその絵になり、無い表情は base の絵に重ねて作る。base も無ければ組み込みの SVG で描く。
+base の絵を替えたときは、`concierge/static/js/character.js` の `P`（目・口の位置と肌の色）も合わせる。
 
 ## 手元で動かす
 

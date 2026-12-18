@@ -51,7 +51,7 @@ def create_app(overrides=None, init_db=True):
         if not user:
             if not oidc_configured() and not current_app.config['DEV_LOGIN']:
                 return render_template('setup.html'), 200
-            return render_template('welcome.html', cfg=current_app.config)
+            return render_template('welcome.html', cfg=current_app.config, images=_character_images())
         return render_template(
             'talk.html', user=user, cfg=current_app.config,
             images=_character_images(), can_switch=oidc_configured(),
@@ -142,7 +142,7 @@ def _character_images():
     if os.path.isdir(folder):
         for f in sorted(os.listdir(folder)):
             stem, ext = os.path.splitext(f)
-            if ext.lower() in IMAGE_EXTS and stem in live.EXPRESSIONS and stem not in found:
+            if ext.lower() in IMAGE_EXTS and (stem in live.EXPRESSIONS or stem == 'base') and stem not in found:
                 found[stem] = url_for('static', filename='character/' + f)
     return found
 

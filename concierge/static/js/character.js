@@ -1,5 +1,6 @@
 /* キャラクター（12 の表情）。
- * 絵（PNG など）を static/character/<表情>.png に置くとそちらを使い、無い表情は下の SVG で描く。
+ * 絵（PNG など）を static/character/<表情>.png に置くとそちらを使う。
+ * 無い表情は、static/character/base.* があればその 1 枚に目・口・効果を重ねて作り、無ければ SVG で描く。
  * 表情: idle listening thinking speaking / neutral happy laugh surprised worried apologize explain cheer
  */
 (function () {
@@ -175,6 +176,92 @@
       '</svg>';
   }
 
+
+  // ---- 1 枚の絵（static/character/base.*）から 12 の表情を作る ------------------------
+  // 座標は元の絵（1254 × 1254）での位置。顔は少し右に傾いている。
+  var P = {
+    tilt: 10, skin: '#fdc48e', ink: '#3b2314',
+    eyeL: [532, 363], eyeR: [668, 388], mouth: [586, 444],
+  };
+  var PHOTO = {   // 目：orig（元の笑顔の目）/ open / big / up、口：orig / small / flat / wavy / o / big
+    idle:      { eyes: 'open', mouth: 'orig' },
+    neutral:   { eyes: 'open', mouth: 'orig' },
+    listening: { eyes: 'open', mouth: 'small', extra: 'waves' },
+    thinking:  { eyes: 'up', mouth: 'flat', extra: 'dots' },
+    speaking:  { eyes: 'open', mouth: 'orig' },
+    happy:     { eyes: 'orig', mouth: 'orig', extra: 'sparkle' },
+    laugh:     { eyes: 'orig', mouth: 'big', extra: 'ha' },
+    surprised: { eyes: 'big', mouth: 'o', extra: 'bang' },
+    worried:   { eyes: 'open', mouth: 'wavy', extra: 'sweat' },
+    apologize: { eyes: 'orig', mouth: 'small', extra: 'sweat' },
+    explain:   { eyes: 'open', mouth: 'orig', extra: 'chart' },
+    cheer:     { eyes: 'orig', mouth: 'big', extra: 'bang' },
+  };
+
+  function patch(c, rx, ry) {   // 元の目・口を肌色でぼかして消す
+    return '<ellipse cx="' + c[0] + '" cy="' + c[1] + '" rx="' + rx + '" ry="' + ry + '" fill="' + P.skin +
+      '" filter="url(#soft)" transform="rotate(' + P.tilt + ' ' + c[0] + ' ' + c[1] + ')"/>';
+  }
+
+  function photoEyes(kind) {
+    if (kind === 'orig') return '';
+    var out = patch(P.eyeL, 46, 26) + patch(P.eyeR, 46, 26);
+    [P.eyeL, P.eyeR].forEach(function (c) {
+      var t = 'transform="rotate(' + P.tilt + ' ' + c[0] + ' ' + c[1] + ')"';
+      if (kind === 'big') {
+        out += '<ellipse cx="' + c[0] + '" cy="' + c[1] + '" rx="24" ry="27" fill="#fff" stroke="' + P.ink + '" stroke-width="5" ' + t + '/>' +
+               '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="10" fill="' + P.ink + '"/>';
+      } else {
+        var dy = kind === 'up' ? -6 : 0, dx = kind === 'up' ? 4 : 0;
+        out += '<g class="blink" style="transform-origin:' + c[0] + 'px ' + c[1] + 'px"><ellipse cx="' + (c[0] + dx) + '" cy="' + (c[1] + dy) + '" rx="13" ry="19" fill="' + P.ink + '" ' + t + '/>' +
+               '<circle cx="' + (c[0] + dx + 4) + '" cy="' + (c[1] + dy - 7) + '" r="5" fill="#fff"/></g>';
+      }
+    });
+    return out;
+  }
+
+  function photoMouth(kind, open) {
+    var c = P.mouth, t = ' transform="rotate(' + P.tilt + ' ' + c[0] + ' ' + c[1] + ')"';
+    if (open > 0.05) kind = 'open';
+    if (kind === 'orig') return '';
+    var out = patch(c, 56, 24);
+    switch (kind) {
+      case 'open':
+        var ry = 6 + 18 * open;
+        return out + '<ellipse cx="' + c[0] + '" cy="' + (c[1] + 2) + '" rx="' + (20 + 10 * open).toFixed(1) + '" ry="' + ry.toFixed(1) + '" fill="#7a2230" stroke="' + P.ink + '" stroke-width="3"' + t + '/>' +
+                     '<ellipse cx="' + c[0] + '" cy="' + (c[1] + 2 + ry * 0.45).toFixed(1) + '" rx="' + (11 + 4 * open).toFixed(1) + '" ry="' + (ry * 0.35).toFixed(1) + '" fill="#ff7a8a"' + t + '/>';
+      case 'big':  return out + '<path d="M' + (c[0] - 34) + ' ' + (c[1] - 10) + ' q34 48 68 0 z" fill="#7a2230" stroke="' + P.ink + '" stroke-width="3"' + t + '/>';
+      case 'o':    return out + '<ellipse cx="' + c[0] + '" cy="' + (c[1] + 4) + '" rx="13" ry="17" fill="#7a2230" stroke="' + P.ink + '" stroke-width="3"/>';
+      case 'wavy': return out + '<path d="M' + (c[0] - 30) + ' ' + c[1] + ' q7.5 -9 15 0 t15 0 t15 0 t15 0" fill="none" stroke="' + P.ink + '" stroke-width="5" stroke-linecap="round"' + t + '/>';
+      case 'flat': return out + '<path d="M' + (c[0] - 20) + ' ' + c[1] + ' h40" stroke="' + P.ink + '" stroke-width="5" stroke-linecap="round"' + t + '/>';
+      default:     return out + '<path d="M' + (c[0] - 18) + ' ' + (c[1] - 4) + ' q18 12 36 0" fill="none" stroke="' + P.ink + '" stroke-width="5" stroke-linecap="round"' + t + '/>';
+    }
+  }
+
+  function photoExtra(kind) {
+    var g = function (x, y, sc, inner) { return '<g class="pulse" transform="translate(' + x + ' ' + y + ') scale(' + sc + ')">' + inner + '</g>'; };
+    switch (kind) {
+      case 'waves':   return g(330, 330, 5, '<g stroke="#3b82f6" stroke-width="3" fill="none" stroke-linecap="round"><path d="M10 6 q-8 10 0 20"/><path d="M0 0 q-12 16 0 32"/></g>');
+      case 'dots':    return g(860, 40, 5, '<g fill="#94a3b8"><circle cx="0" cy="22" r="5"/><circle cx="16" cy="10" r="7"/><circle cx="36" cy="0" r="9"/></g>');
+      case 'sparkle': return '<g class="pulse">' + sakura(170, 380, 34) + sakura(1080, 330, 26) + sakura(1120, 200, 18) + '</g>';
+      case 'ha':      return '<text x="880" y="300" font-size="96" font-weight="800" fill="#dc2626" class="pulse">わはは</text>';
+      case 'bang':    return g(1060, 180, 5, '<path d="M4 0 l-4 34" stroke="#dc2626" stroke-width="7" stroke-linecap="round"/><circle cx="-3" cy="46" r="4.5" fill="#dc2626"/>');
+      case 'sweat':   return g(770, 280, 5, '<path d="M0 0 q8 12 0 18 q-8 -6 0 -18z" fill="#60a5fa"/>');
+      case 'chart':   return '<g transform="translate(940 380) scale(4.4)"><rect x="0" y="0" width="42" height="34" rx="4" fill="#fffbeb" stroke="#d6c7a1" stroke-width="2"/>' +
+                             '<rect x="7" y="19" width="7" height="10" fill="#f87171"/><rect x="18" y="12" width="7" height="17" fill="#dc2626"/><rect x="29" y="5" width="7" height="24" fill="' + HAORI + '"/></g>';
+      default:        return '';
+    }
+  }
+
+  function photoSvg(expr, open, base) {
+    var f = PHOTO[expr] || PHOTO.idle;
+    var face = expr === 'speaking' && base && PHOTO[base] ? PHOTO[base] : f;
+    return '<svg viewBox="0 0 1254 1254" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '<defs><filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>' +
+      photoEyes(face.eyes) + photoMouth(face.mouth, expr === 'speaking' ? open : 0) +
+      photoExtra(f.extra || (expr === 'speaking' ? face.extra : '')) + '</svg>';
+  }
+
   function Character(el) {
     this.el = el;
     this.images = {};
@@ -196,13 +283,25 @@
     var o = Math.max(0, Math.min(1, level));
     if (Math.abs(o - this.open) < 0.08) return;
     this.open = o;
-    if (this.expr === 'speaking' && !this.images.speaking) this.render();
+    if (this.expr === 'speaking' && !this.images.speaking) this.render(true);
   };
-  Character.prototype.render = function () {
+  Character.prototype.render = function (mouthOnly) {
     var img = this.images[this.expr];
-    if (img) {
+    if (img) {   // その表情の絵がある
+      this.el.classList.remove('photo');
       this.el.innerHTML = '<img src="' + img + '" alt="' + this.expr + '">';
       this.el.classList.toggle('talking', this.expr === 'speaking' && this.open > 0.1);
+      return;
+    }
+    if (this.images.base) {   // 1 枚の絵に表情を重ねる
+      this.el.classList.add('photo');
+      this.el.setAttribute('data-expression', this.expr);
+      var over = this.el.querySelector('.over');
+      if (!mouthOnly || !over) {
+        this.el.innerHTML = '<img src="' + this.images.base + '" alt="">' + '<div class="over"></div>';
+        over = this.el.querySelector('.over');
+      }
+      over.innerHTML = photoSvg(this.expr, this.open, this.base);
       return;
     }
     this.el.innerHTML = svg(this.expr, this.open, this.base);

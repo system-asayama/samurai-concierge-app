@@ -182,3 +182,9 @@ def test_login_redirects_to_central(oidc_app, monkeypatch):
                         lambda: {'authorization_endpoint': ISS + '/oidc/authorize', 'issuer': ISS})
     r = oidc_app.test_client().get('/login?next=//evil.com')
     assert r.status_code == 302 and r.location.startswith(ISS + '/oidc/authorize')
+
+
+def test_base_character_image_is_offered(client):
+    """static/character/base.* があれば、画面にその絵を渡す（表情はその絵に重ねて作る）"""
+    html = client.get('/').get_data(as_text=True)
+    assert 'character/base.webp' in html
