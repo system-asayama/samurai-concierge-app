@@ -45,7 +45,7 @@ class Config:
     LIVE_SESSIONS_PER_HOUR = _int('LIVE_SESSIONS_PER_HOUR', 20)
 
     # キャラクター
-    CHARACTER_NAME = os.environ.get('CHARACTER_NAME') or 'コンシェルくん'
+    CHARACTER_NAME = os.environ.get('CHARACTER_NAME') or 'サムライくん'
     OFFICE_NAME = os.environ.get('OFFICE_NAME') or '会計事務所'
 
     # セッション（セントラルの操作なし 120 分以下にする）

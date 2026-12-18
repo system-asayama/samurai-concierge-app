@@ -35,7 +35,7 @@
 | `SECRET_KEY` | 任意。無ければクライアントシークレットから作る |
 | `GEMINI_LIVE_MODEL` | 任意。既定 `gemini-3.1-flash-live-preview` |
 | `GEMINI_VOICE` | 任意。既定 `Puck`（Charon / Kore / Fenrir / Aoede など） |
-| `CHARACTER_NAME` / `OFFICE_NAME` | 任意。キャラクター名（既定「コンシェルくん」）・事務所名 |
+| `CHARACTER_NAME` / `OFFICE_NAME` | 任意。キャラクター名（既定「サムライくん」）・事務所名 |
 | `LIVE_SESSION_MINUTES` / `LIVE_SESSIONS_PER_HOUR` | 任意。1 回の会話の上限（既定 15 分）・1 人 1 時間の回数（既定 20） |
 
 ### セントラルログインへの登録
@@ -49,6 +49,12 @@
 - ログアウト後に戻す URL：`https://<このアプリのドメイン>/`
 
 マイクを使うので **HTTPS 必須**（localhost を除く）。
+
+### キャラクター
+
+組み込みのキャラクターは、サムライがモチーフの「サムライくん」（ちょんまげ・桜の家紋の羽織・刀・扇子）。
+
+![12 の表情](docs/character-expressions.png)
 
 ### キャラクターの絵を差し替える
 
