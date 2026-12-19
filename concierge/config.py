@@ -46,6 +46,14 @@ class Config:
     OPENAI_VOICE = os.environ.get('OPENAI_VOICE') or 'marin'
     # 相手の声の文字起こしに使うモデル
     OPENAI_TRANSCRIBE_MODEL = os.environ.get('OPENAI_TRANSCRIBE_MODEL') or 'gpt-transcribe'
+    # 専門家 AI（くわしい質問を回す先）。off 使わない / claude（Claude Code）/ codex（Codex）。
+    # トークンはセントラルログインのマイページで登録したものを、その都度受け取って使う
+    EXPERT_AI = os.environ.get('EXPERT_AI') or 'off'
+    EXPERT_MODEL = os.environ.get('EXPERT_MODEL') or ''          # 空なら CLI の既定のモデル
+    EXPERT_TIMEOUT = _int('EXPERT_TIMEOUT', 90)                  # 秒
+    EXPERT_PER_HOUR = _int('EXPERT_PER_HOUR', 10)                # 1 人が 1 時間に聞ける数
+    CLAUDE_BIN = os.environ.get('CLAUDE_BIN') or 'claude'
+    CODEX_BIN = os.environ.get('CODEX_BIN') or 'codex'
     # 1 回の会話（接続）の長さの上限（分）。音声の Live セッションは 15 分程度が上限
     LIVE_SESSION_MINUTES = _int('LIVE_SESSION_MINUTES', 15)
     # 1 人が 1 時間に始められる会話の数（API の使いすぎを防ぐ）

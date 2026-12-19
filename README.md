@@ -57,6 +57,22 @@
 | `GEMINI_VOICE` | 任意。既定 `Puck`（Charon / Kore / Fenrir / Aoede など） |
 | `CHARACTER_NAME` / `OFFICE_NAME` | 任意。キャラクター名（既定「サムライくん」）・事務所名 |
 | `LIVE_SESSION_MINUTES` / `LIVE_SESSIONS_PER_HOUR` | 任意。1 回の会話の上限（既定 15 分）・1 人 1 時間の回数（既定 20） |
+| `EXPERT_AI` | 任意。専門家 AI。`off`（既定）/ `claude`（Claude Code）/ `codex`（Codex）。ふつうは設定画面で選ぶ |
+| `EXPERT_MODEL` / `EXPERT_TIMEOUT` / `EXPERT_PER_HOUR` | 任意。専門家 AI のモデル（空なら CLI の既定）・待つ秒数（既定 90）・1 人 1 時間の回数（既定 10） |
+
+### 専門家 AI（Claude Code / Codex）
+
+音声の AI（Gemini / OpenAI）が自信を持って答えられない込み入った質問は、`ask_expert` という関数で
+サーバーに回し、Claude Code か Codex の CLI に答えさせる（1 分ほどかかる）。答えは音声の AI が要約して声で伝える。
+
+- トークンは、セントラルログインのマイページ「AI 連携（Claude Code・Codex）」で登録した定額プランのもの。
+  質問のたびに `/oidc/claude_code` か `/oidc/codex` で受け取る（本人用 → 店舗用 → 法人用 → 事務所の法人用 の順）。
+  このアプリには保存しない
+- セントラルの連携アプリの設定で、このアプリに「Claude Code・Codex の利用を許可する」を付ける
+- CLI は空の一時フォルダで、道具（ファイル操作・コマンド・MCP）を使わせずに 1 回だけ動かす。
+  渡す環境変数はトークンと PATH などだけ（このアプリの API キー・DB の URL は渡さない）
+- 質問と答えは `concierge_expert_questions` に残り、「会話の記録」で見られる
+- CLI は Docker イメージに入れている（`Dockerfile` の `CLAUDE_CODE_VERSION` / `CODEX_VERSION`）
 
 ### セントラルログインへの登録
 

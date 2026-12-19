@@ -29,6 +29,21 @@ messages = Table(
     Column('created_at', DateTime(timezone=True), nullable=False),
 )
 
+# 専門家 AI（Claude Code / Codex）に聞いた質問と答え（使いすぎの確認・点検のため）
+expert_questions = Table(
+    'concierge_expert_questions', metadata,
+    Column('id', Integer, primary_key=True),
+    Column('conversation_id', Integer, nullable=False, index=True),
+    Column('sub', String(100), nullable=False, index=True),
+    Column('tenant_id', String(50)),
+    Column('expert', String(20), nullable=False),                 # claude / codex
+    Column('question', Text, nullable=False),
+    Column('answer', Text),
+    Column('error', Text),                                        # 利用者に伝えた失敗の理由
+    Column('seconds', Integer),
+    Column('created_at', DateTime(timezone=True), nullable=False, index=True),
+)
+
 # セントラルから「ログアウトした」と知らされたログイン（バックチャネルログアウト）
 revoked_logins = Table(
     'concierge_revoked_logins', metadata,
@@ -137,6 +152,28 @@ class Database:
         with self.engine.connect() as c:
             rows = c.execute(select(conversations).where(conversations.c.sub == sub)
                              .order_by(conversations.c.id.desc()).limit(limit)).mappings().all()
+            return [dict(r) for r in rows]
+
+    # 専門家 AI -------------------------------------------------------
+    def count_recent_expert_questions(self, sub, since):
+        self.ensure()
+        with self.engine.connect() as c:
+            return c.execute(select(func.count()).select_from(expert_questions)
+                             .where(expert_questions.c.sub == sub)
+                             .where(expert_questions.c.created_at >= since)).scalar_one()
+
+    def add_expert_question(self, conversation_id, user, expert, question, answer=None, error=None, seconds=None):
+        self.ensure()
+        with self.engine.begin() as c:
+            c.execute(expert_questions.insert().values(
+                conversation_id=conversation_id, sub=user['sub'], tenant_id=_s(user.get('tenant_id')),
+                expert=expert, question=question, answer=answer, error=error, seconds=seconds, created_at=now()))
+
+    def list_expert_questions(self, conversation_id):
+        self.ensure()
+        with self.engine.connect() as c:
+            rows = c.execute(select(expert_questions).where(expert_questions.c.conversation_id == conversation_id)
+                             .order_by(expert_questions.c.id)).mappings().all()
             return [dict(r) for r in rows]
 
     # 設定 -------------------------------------------------------------

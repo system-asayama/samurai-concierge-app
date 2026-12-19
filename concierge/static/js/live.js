@@ -43,7 +43,7 @@
     p.className = 'msg ' + role;
     var who = document.createElement('span');
     who.className = 'who';
-    who.textContent = role === 'user' ? 'あなた' : NAME;
+    who.textContent = role === 'user' ? 'あなた' : (role === 'expert' ? '専門家 AI' : NAME);
     p.appendChild(who);
     p.appendChild(document.createTextNode(text));
     $('log').appendChild(p);
@@ -124,6 +124,27 @@
   }
   function playAudio(b64) { if (playNode) playNode.port.postMessage(bufferFromB64(b64)); }
 
+  // 込み入った質問を、サーバー経由で専門家 AI（Claude Code / Codex）に聞く。
+  // 結果は {answer} か {error}。どちらも音声の AI に返し、AI が声で伝える
+  var expertPending = 0;
+  function askExpert(args) {
+    var question = ((args && args.question) || '').trim();
+    var c = conv;
+    if (!c) return Promise.resolve({ error: '会話が終わっています' });
+    expertPending++;
+    var who = app.getAttribute('data-expert-name') || '専門家 AI';
+    status(who + 'に聞いています…（1 分ほどかかります）');
+    setExpr('thinking');
+    if (question) addLog('expert', '🔎 ' + who + 'に質問：' + question);
+    return api('/api/conversations/' + c.conversation_id + '/expert', { question: question })
+      .catch(function (err) { return { error: err.message || String(err) }; })
+      .then(function (r) {
+        expertPending--;
+        if (conv === c && connected && !speaking) status('どうぞ、話しかけてください');
+        return r.error ? { error: r.error } : { answer: r.answer };
+      });
+  }
+
   // ---- Gemini Live ---------------------------------------------------------
   var gemini = {
     micRate: 16000,
@@ -135,11 +156,16 @@
     onMessage: function (msg) {
       if (msg.setupComplete) { onConnected(); return; }
       if (msg.toolCall && msg.toolCall.functionCalls) {
-        var responses = msg.toolCall.functionCalls.map(function (fc) {
+        var c = conv;
+        Promise.all(msg.toolCall.functionCalls.map(function (fc) {
+          if (fc.name === 'ask_expert') {
+            return askExpert(fc.args).then(function (r) { return { id: fc.id, name: fc.name, response: r }; });
+          }
           if (fc.name === 'set_expression' && fc.args) applyExpression(fc.args.expression);
           return { id: fc.id, name: fc.name, response: { result: 'ok' } };
+        })).then(function (responses) {
+          if (conv === c) send({ toolResponse: { functionResponses: responses } });
         });
-        send({ toolResponse: { functionResponses: responses } });
         return;
       }
       if (msg.goAway) {
@@ -177,14 +203,18 @@
 
   // ---- OpenAI Realtime -----------------------------------------------------
   // 音声は 24kHz・16bit PCM の base64。相手の発話の区切りはサーバーが判断する（server_vad）
-  var openaiResponding = false;
+  var openaiResponding = false, openaiWantResponse = false;
+  function openaiRespond() {
+    // 返事の途中に頼むとエラーになるので、終わってから頼む
+    if (openaiResponding) openaiWantResponse = true; else send({ type: 'response.create' });
+  }
   var openai = {
     micRate: 24000,
     open: function (c) {
       // ブラウザの WebSocket はヘッダーを付けられないので、一時キーはサブプロトコルで渡す
       return new WebSocket(c.url, ['realtime', 'openai-insecure-api-key.' + c.token]);
     },
-    onOpen: function () { openaiResponding = false; },
+    onOpen: function () { openaiResponding = false; openaiWantResponse = false; },
     sendAudio: function (b64) { send({ type: 'input_audio_buffer.append', audio: b64 }); },
     sendText: function (t) {
       if (openaiResponding) send({ type: 'response.cancel' });
@@ -226,6 +256,17 @@
           caption(botBuf);
           break;
         case 'response.function_call_arguments.done':
+          if (msg.name === 'ask_expert') {
+            var args = {}, c = conv;
+            try { args = JSON.parse(msg.arguments || '{}'); } catch (e) { /* 形が違うものは空の質問 */ }
+            askExpert(args).then(function (r) {
+              if (conv !== c) return;
+              send({ type: 'conversation.item.create',
+                     item: { type: 'function_call_output', call_id: msg.call_id, output: JSON.stringify(r) } });
+              openaiRespond();
+            });
+            break;
+          }
           if (msg.name === 'set_expression') {
             try { applyExpression(JSON.parse(msg.arguments || '{}').expression); } catch (e) { /* 形が違うものは無視 */ }
           }
@@ -239,7 +280,12 @@
           var out = (msg.response && msg.response.output) || [];
           var called = out.some(function (o) { return o.type === 'function_call'; });
           var spoke = out.some(function (o) { return o.type === 'message'; });
-          if (called && !spoke && msg.response.status === 'completed') send({ type: 'response.create' });
+          if (openaiWantResponse) {
+            openaiWantResponse = false;
+            send({ type: 'response.create' });
+          } else if (called && !spoke && !expertPending && msg.response.status === 'completed') {
+            send({ type: 'response.create' });
+          }
           break;
         case 'error':
           // 返事が無いときの取り消しなど、会話に影響しないエラーもここに来る

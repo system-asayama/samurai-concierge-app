@@ -15,6 +15,12 @@
       {% else %}
         <p class="muted">（発言の記録はありません）</p>
       {% endfor %}
+      {% for q in c.expert_questions %}
+        <details class="expert">
+          <summary>専門家 AI（{{ 'Claude Code' if q.expert == 'claude' else 'Codex' }}）に聞いたこと：{{ q.question }}</summary>
+          <p>{{ q.answer or q.error }}</p>
+        </details>
+      {% endfor %}
     </section>
   {% else %}
     <p class="muted">まだ会話の記録はありません。</p>

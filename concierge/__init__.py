@@ -1,11 +1,12 @@
 """SAMURAI コンシェルジュ：声で話しかけられる AI アシスタント（第1段階）"""
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 from flask import Flask, current_app, jsonify, render_template, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import live
+from . import expert, live
 from .auth import current_user, init_auth, login_required, oidc_configured
 from .config import Config
 from .db import Database
@@ -59,7 +60,8 @@ def create_app(overrides=None, init_db=True):
             'talk.html', user=user, cfg=cfg,
             images=_character_images(), can_switch=oidc_configured(),
             ai_ready=bool(api_key(cfg)), provider=cfg['AI_PROVIDER'],
-            provider_name=PROVIDERS[cfg['AI_PROVIDER']], is_admin=is_admin(user))
+            provider_name=PROVIDERS[cfg['AI_PROVIDER']], is_admin=is_admin(user),
+            expert_name=expert.EXPERTS[cfg['EXPERT_AI']] if expert.enabled(cfg) else '')
 
     @app.route('/api/live/start', methods=['POST'])
     @login_required
@@ -98,6 +100,41 @@ def create_app(overrides=None, init_db=True):
         db.add_message(conversation_id, role, text[:MAX_TEXT])
         return jsonify(ok=True)
 
+    @app.route('/api/conversations/<int:conversation_id>/expert', methods=['POST'])
+    @login_required
+    def ask_expert(conversation_id):
+        """音声の AI が ask_expert を呼んだとき、画面から届く。専門家 AI（Claude Code / Codex）に聞いて答えを返す。
+        失敗しても 200 で {error} を返す（音声の AI がその理由を相手に伝える）"""
+        _require_same_origin()
+        conv = _own_conversation(conversation_id)
+        if conv is None or conv.get('ended_at'):
+            return jsonify(error='見つかりません'), 404
+        cfg = effective_config()
+        if not expert.enabled(cfg):
+            return jsonify(error='専門家 AI は使わない設定です')
+        question = ((request.get_json(silent=True) or {}).get('question') or '').strip()
+        if not question:
+            return jsonify(error='質問が空です')
+        question = question[:expert.MAX_QUESTION]
+        user = current_user()
+        since = datetime.now(timezone.utc) - timedelta(hours=1)
+        if db.count_recent_expert_questions(user['sub'], since) >= cfg['EXPERT_PER_HOUR']:
+            return jsonify(error='短い時間にたくさん質問したため、専門家 AI はしばらく使えません')
+        kind, t0 = cfg['EXPERT_AI'], time.monotonic()
+        answer, error = None, None
+        try:
+            answer = expert.ask(cfg, user, question)
+        except expert.ExpertError as e:
+            error = str(e)
+        except Exception:   # noqa: BLE001
+            log.exception('専門家 AI（%s）に聞けませんでした', kind)
+            error = '専門家 AI につながりませんでした。少し時間をおいてもう一度お試しください'
+        db.add_expert_question(conversation_id, user, kind, question, answer=answer, error=error,
+                               seconds=int(time.monotonic() - t0))
+        if error:
+            return jsonify(error=error)
+        return jsonify(answer=answer, expert=expert.EXPERTS[kind])
+
     @app.route('/api/conversations/<int:conversation_id>/end', methods=['POST'])
     @login_required
     def end_conversation(conversation_id):
@@ -114,6 +151,7 @@ def create_app(overrides=None, init_db=True):
         convs = db.recent_conversations(user['sub'])
         for c in convs:
             c['messages'] = db.list_messages(c['id'])
+            c['expert_questions'] = db.list_expert_questions(c['id'])
         return render_template('history.html', user=user, conversations=convs, cfg=effective_config())
 
     @app.errorhandler(403)

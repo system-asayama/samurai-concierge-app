@@ -13,6 +13,7 @@ from flask import (Blueprint, abort, current_app, flash, redirect, render_templa
                    session, url_for)
 
 from .auth import current_user, login_required
+from .expert import EXPERTS
 
 bp = Blueprint('settings', __name__)
 
@@ -42,6 +43,13 @@ SECTIONS = [
         ('OPENAI_REALTIME_MODEL', 'モデル', 'text', ''),
         ('OPENAI_VOICE', '声', 'voice', ''),
     ]),
+    ('専門家 AI（くわしい質問）', [
+        ('EXPERT_AI', '専門家 AI', 'expert',
+         '込み入った質問を、セントラルログインのマイページ「AI 連携」で登録した Claude Code / Codex（定額プラン）に回します'),
+        ('EXPERT_MODEL', 'モデル（空なら既定）', 'text', '例：Claude Code は sonnet / opus、Codex は gpt-5.5 など'),
+        ('EXPERT_TIMEOUT', '答えを待つ時間（秒）', 'int', '20〜150'),
+        ('EXPERT_PER_HOUR', '1 人が 1 時間に聞ける数', 'int', '1〜100'),
+    ]),
     ('キャラクター・会話', [
         ('CHARACTER_NAME', 'キャラクターの名前', 'text', ''),
         ('OFFICE_NAME', '事務所の名前', 'text', 'AI が「〇〇の音声アシスタントです」と名乗るときに使います'),
@@ -51,7 +59,8 @@ SECTIONS = [
 ]
 FIELDS = [f for _title, fields in SECTIONS for f in fields]
 SECRET_KEYS = [key for key, _l, kind, _h in FIELDS if kind == 'secret']
-INT_RANGES = {'LIVE_SESSION_MINUTES': (1, 15), 'LIVE_SESSIONS_PER_HOUR': (1, 200)}
+INT_RANGES = {'LIVE_SESSION_MINUTES': (1, 15), 'LIVE_SESSIONS_PER_HOUR': (1, 200),
+              'EXPERT_TIMEOUT': (20, 150), 'EXPERT_PER_HOUR': (1, 100)}
 MAX_LEN = 200
 
 
@@ -102,6 +111,8 @@ def effective_config(app=None):
         cfg[key] = value
     if cfg.get('AI_PROVIDER') not in PROVIDERS:
         cfg['AI_PROVIDER'] = 'gemini'
+    if cfg.get('EXPERT_AI') not in EXPERTS:
+        cfg['EXPERT_AI'] = 'off'
     return cfg
 
 
@@ -147,6 +158,9 @@ def _read_form():
         if kind == 'provider' and raw and raw not in PROVIDERS:
             errors.append('使う AI を一覧から選んでください')
             continue
+        if kind == 'expert' and raw and raw not in EXPERTS:
+            errors.append('専門家 AI を一覧から選んでください')
+            continue
         values[key] = raw
     return values, errors
 
@@ -184,6 +198,6 @@ def edit():
         source = 'app' if saved and not unreadable else ('env' if env.get(key) else None)
         keys[key] = {'source': source, 'mask': _mask(cfg.get(key)), 'unreadable': unreadable}
     return render_template(
-        'settings.html', cfg=cfg, sections=SECTIONS, voices=VOICES, providers=PROVIDERS, errors=errors,
+        'settings.html', cfg=cfg, sections=SECTIONS, voices=VOICES, providers=PROVIDERS, experts=EXPERTS, errors=errors,
         stored={k: v for k, v in stored.items() if k not in SECRET_KEYS},
         env=env, csrf=_csrf_token(), keys=keys, updated=db.settings_updated())

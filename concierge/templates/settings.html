@@ -36,6 +36,11 @@
               <option value="">サーバーの設定（{{ providers.get(env[key], env[key]) }}）</option>
               {% for value, name in providers.items() %}<option value="{{ value }}" {{ 'selected' if stored.get(key) == value }}>{{ name }}</option>{% endfor %}
             </select>
+          {% elif kind == 'expert' %}
+            <select id="{{ key }}" name="{{ key }}">
+              <option value="">サーバーの設定（{{ experts.get(env[key], '使わない') }}）</option>
+              {% for value, name in experts.items() %}<option value="{{ value }}" {{ 'selected' if stored.get(key) == value }}>{{ name }}</option>{% endfor %}
+            </select>
           {% elif kind == 'voice' %}
             <select id="{{ key }}" name="{{ key }}">
               <option value="">サーバーの設定（{{ env[key] }}）</option>
