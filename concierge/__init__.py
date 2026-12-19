@@ -9,6 +9,7 @@ from . import live
 from .auth import current_user, init_auth, login_required, oidc_configured
 from .config import Config
 from .db import Database
+from .settings import bp as settings_bp, effective_config, is_admin
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ def create_app(overrides=None, init_db=True):
             log.exception('DB の準備に失敗しました')
 
     init_auth(app)
+    app.register_blueprint(settings_bp)
 
     @app.after_request
     def _headers(resp):
@@ -51,21 +53,22 @@ def create_app(overrides=None, init_db=True):
         if not user:
             if not oidc_configured() and not current_app.config['DEV_LOGIN']:
                 return render_template('setup.html'), 200
-            return render_template('welcome.html', cfg=current_app.config, images=_character_images())
+            return render_template('welcome.html', cfg=effective_config(), images=_character_images())
+        cfg = effective_config()
         return render_template(
-            'talk.html', user=user, cfg=current_app.config,
+            'talk.html', user=user, cfg=cfg,
             images=_character_images(), can_switch=oidc_configured(),
-            gemini_ready=bool(current_app.config['GEMINI_API_KEY']))
+            gemini_ready=bool(cfg['GEMINI_API_KEY']), is_admin=is_admin(user))
 
     @app.route('/api/live/start', methods=['POST'])
     @login_required
     def live_start():
         """会話を始める：一時トークンとセッション設定を返す"""
         _require_same_origin()
-        cfg = current_app.config
+        cfg = effective_config()
         user = current_user()
         if not cfg['GEMINI_API_KEY']:
-            return jsonify(error='GEMINI_API_KEY が設定されていません。管理者に連絡してください'), 503
+            return jsonify(error='Gemini の API キーが設定されていません。管理者に連絡してください'), 503
         since = datetime.now(timezone.utc) - timedelta(hours=1)
         if db.count_recent_conversations(user['sub'], since) >= cfg['LIVE_SESSIONS_PER_HOUR']:
             return jsonify(error='短い時間に会話を始めすぎています。少し時間をおいてください'), 429
@@ -115,11 +118,13 @@ def create_app(overrides=None, init_db=True):
         convs = db.recent_conversations(user['sub'])
         for c in convs:
             c['messages'] = db.list_messages(c['id'])
-        return render_template('history.html', user=user, conversations=convs, cfg=current_app.config)
+        return render_template('history.html', user=user, conversations=convs, cfg=effective_config())
 
     @app.errorhandler(403)
     def _forbidden(_e):
-        return jsonify(error='この操作はできません'), 403
+        if request.path.startswith('/api/'):
+            return jsonify(error='この操作はできません'), 403
+        return 'この画面はシステム管理者・アプリ管理者だけが使えます', 403
 
     def _own_conversation(conversation_id):
         conv = db.get_conversation(conversation_id)

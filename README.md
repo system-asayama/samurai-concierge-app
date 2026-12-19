@@ -25,14 +25,26 @@
   ブラウザから指示を書き換えられない
 - 表情は AI が `set_expression` 関数で選ぶ。聞いている・話しているなどは画面が音から自動で切り替える
 
-## 設定（サーバーの `~/apps/samurai-concierge-app/.env`）
+## 設定
+
+### アプリの「設定」画面（システム管理者・アプリ管理者）
+
+Gemini の API キー・会話に使うモデル・声・キャラクター名・事務所名・会話の上限は、
+アプリにログインして右上の「設定」（`/settings`）で変えられる。サーバーの作業は要らない。
+
+- 保存した値は DB（`concierge_settings`）に入り、下の環境変数より優先する。空にすると環境変数の値に戻る
+- API キーは `SECRET_KEY` から作った鍵で暗号化して保存し、画面には末尾 4 文字しか出さない。
+  `SECRET_KEY` を変えると読めなくなるので、そのときは画面で入れ直す
+- 設定画面を開けるのは、セントラルの role が `system_admin`・`app_manager` の人だけ
+
+### サーバーの `~/apps/samurai-concierge-app/.env`
 
 | 変数 | 内容 |
 |---|---|
 | `OIDC_ISSUER` | セントラルログインの URL（例 `https://login.example.com`） |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | セントラルの「連携アプリ」に登録して表示された値 |
-| `GEMINI_API_KEY` | Google AI Studio の API キー |
-| `SECRET_KEY` | 任意。無ければクライアントシークレットから作る |
+| `GEMINI_API_KEY` | 任意。Google AI Studio の API キー（ふつうは設定画面で入れる） |
+| `SECRET_KEY` | 任意。無ければクライアントシークレットから作る（設定画面の API キーの暗号化にも使う） |
 | `GEMINI_LIVE_MODEL` | 任意。既定 `gemini-3.1-flash-live-preview` |
 | `GEMINI_VOICE` | 任意。既定 `Puck`（Charon / Kore / Fenrir / Aoede など） |
 | `CHARACTER_NAME` / `OFFICE_NAME` | 任意。キャラクター名（既定「サムライくん」）・事務所名 |

@@ -268,7 +268,9 @@
     character = $('character')._character || new window.ConciergeCharacter($('character'));
     $('character')._character = character;
     if (app.getAttribute('data-gemini-ready') !== '1') {
-      status('AI の設定（GEMINI_API_KEY）がまだです。管理者に連絡してください');
+      status(app.getAttribute('data-is-admin') === '1'
+        ? 'Gemini の API キーがまだです。右上の「設定」から入れてください'
+        : 'AI の設定がまだです。管理者に連絡してください');
       $('talk').disabled = true;
     }
     if (!navigator.mediaDevices || !window.AudioWorkletNode) {

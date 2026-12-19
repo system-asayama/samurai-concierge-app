@@ -2,7 +2,8 @@
 {% block body %}
 <div class="app" id="app"
      data-character-name="{{ cfg.CHARACTER_NAME }}"
-     data-gemini-ready="{{ '1' if gemini_ready else '0' }}">
+     data-gemini-ready="{{ '1' if gemini_ready else '0' }}"
+     data-is-admin="{{ '1' if is_admin else '0' }}">
   <header class="topbar">
     <div class="who">
       <strong>{{ cfg.CHARACTER_NAME }}</strong>
@@ -10,6 +11,7 @@
     </div>
     <nav>
       <a href="{{ url_for('history') }}">記録</a>
+      {% if is_admin %}<a href="{{ url_for('settings.edit') }}">設定</a>{% endif %}
       {% if can_switch %}<a href="{{ url_for('auth.switch_tenant') }}">会社を切替</a>{% endif %}
       <form method="post" action="{{ url_for('auth.logout') }}"><button class="link">ログアウト</button></form>
     </nav>

@@ -195,3 +195,89 @@ def test_postgres_url_uses_psycopg2():
     assert normalize_url('postgresql://a:b@db:5432/x') == 'postgresql+psycopg2://a:b@db:5432/x'
     assert normalize_url('postgres://a:b@db/x') == 'postgresql+psycopg2://a:b@db/x'
     assert normalize_url('sqlite:///x.db') == 'sqlite:///x.db'
+
+
+# 設定画面 ----------------------------------------------------------------
+
+def login_as(app, role):
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s['user'] = {'sub': f'admin:{role}', 'name': '管理 花子', 'role': role, 'tenant_id': '1',
+                     'tenant_name': '株式会社サンプル'}
+        s['logged_in_at'] = time.time()
+    return c
+
+
+def csrf_of(c):
+    c.get('/settings')
+    with c.session_transaction() as s:
+        return s['csrf']
+
+
+def test_settings_only_for_admins(app):
+    assert login_as(app, 'tenant_admin').get('/settings').status_code == 403
+    assert login_as(app, 'employee').post('/settings', data={}).status_code == 403
+    for role in ('system_admin', 'app_manager'):
+        assert login_as(app, role).get('/settings').status_code == 200
+    # 管理者にだけ「設定」のリンクが出る
+    assert '/settings' not in login_as(app, 'tenant_admin').get('/').get_data(as_text=True)
+    assert '/settings' in login_as(app, 'app_manager').get('/').get_data(as_text=True)
+
+
+def test_settings_requires_csrf(app):
+    c = login_as(app, 'system_admin')
+    assert c.post('/settings', data={'CHARACTER_NAME': 'x'}).status_code == 403
+
+
+def test_api_key_saved_encrypted_and_used(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_token(cfg, user):
+        seen['key'] = cfg['GEMINI_API_KEY']
+        seen['voice'] = cfg['GEMINI_VOICE']
+        return 'auth_tokens/abc', __import__('datetime').datetime(2030, 1, 1)
+
+    monkeypatch.setattr(live, 'create_ephemeral_token', fake_token)
+    app = make_app(tmp_path, GEMINI_API_KEY='')
+    c = login_as(app, 'system_admin')
+    # キーが無いと会話を始められない
+    assert c.post('/api/live/start', headers=H).status_code == 503
+
+    r = c.post('/settings', data={'csrf': csrf_of(c), 'GEMINI_API_KEY': 'AIzaSECRET1234',
+                                  'GEMINI_VOICE': 'Kore', 'CHARACTER_NAME': 'ござる丸'})
+    assert r.status_code == 302
+    html = c.get('/settings').get_data(as_text=True)
+    assert 'AIzaSECRET1234' not in html and '●●●●1234' in html   # 画面には末尾だけ
+    stored = app.extensions['concierge_db'].get_settings()
+    assert stored['GEMINI_API_KEY'].startswith('enc:') and 'AIzaSECRET1234' not in stored['GEMINI_API_KEY']
+
+    j = c.post('/api/live/start', headers=H).json
+    assert seen == {'key': 'AIzaSECRET1234', 'voice': 'Kore'}
+    assert 'AIzaSECRET1234' not in json.dumps(j)
+    assert 'ござる丸' in j['setup']['systemInstruction']['parts'][0]['text']
+
+    # 空で保存してもキーは残る。消すときはチェックを入れる
+    c.post('/settings', data={'csrf': csrf_of(c), 'GEMINI_API_KEY': ''})
+    assert app.extensions['concierge_db'].get_settings()['GEMINI_API_KEY'].startswith('enc:')
+    c.post('/settings', data={'csrf': csrf_of(c), 'GEMINI_API_KEY_clear': '1'})
+    assert c.post('/api/live/start', headers=H).status_code == 503
+
+
+def test_settings_validation_and_env_fallback(app):
+    c = login_as(app, 'app_manager')
+    html = c.post('/settings', data={'csrf': csrf_of(c), 'LIVE_SESSION_MINUTES': '99',
+                                     'GEMINI_VOICE': 'Nobody'}).get_data(as_text=True)
+    assert '1〜15' in html and '声を一覧から' in html
+    assert 'LIVE_SESSION_MINUTES' not in app.extensions['concierge_db'].get_settings()
+    # 環境変数のキー（test-key）は、画面で何も入れなければそのまま使われる
+    assert 'サーバーの設定を使用中' in html
+
+
+def test_unreadable_key_after_secret_change(tmp_path):
+    app = make_app(tmp_path, GEMINI_API_KEY='')
+    c = login_as(app, 'system_admin')
+    c.post('/settings', data={'csrf': csrf_of(c), 'GEMINI_API_KEY': 'AIzaOLD0000'})
+    app2 = make_app(tmp_path, GEMINI_API_KEY='', SECRET_KEY='changed')
+    c2 = login_as(app2, 'system_admin')
+    assert c2.post('/api/live/start', headers=H).status_code == 503
+    assert '読めなくなっています' in c2.get('/settings').get_data(as_text=True)

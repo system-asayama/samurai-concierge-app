@@ -72,3 +72,16 @@ button.link { background:none; border:none; color:var(--navy); cursor:pointer; f
 @keyframes shake { 0%,100% { transform:rotate(0); } 25% { transform:rotate(-2deg); } 75% { transform:rotate(2deg); } }
 @keyframes bob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .photo > * { animation:none !important; } }
+
+/* 設定 */
+.settings { max-width:640px; margin:0 auto; padding:1rem; }
+.settings form { background:#fff; border:1px solid var(--line); border-radius:12px; padding:1rem 1.2rem; }
+.settings .field { margin-bottom:1.1rem; }
+.settings .field > label { display:block; font-weight:700; margin-bottom:.3rem; }
+.settings input[type=text], .settings input[type=password], .settings input[type=number], .settings select { width:100%; box-sizing:border-box; padding:.55em .7em; border:1px solid var(--line); border-radius:8px; font-size:1rem; }
+.settings .help, .settings .current { margin:.25rem 0; font-size:.85rem; color:var(--muted); }
+.settings .check { display:block; font-size:.85rem; margin-top:.3rem; }
+.settings .warn { color:var(--danger); }
+.notice { padding:.6em .9em; border-radius:8px; }
+.notice.ok { background:#ecfdf5; color:#065f46; }
+.notice.error { background:#fef2f2; color:#991b1b; }

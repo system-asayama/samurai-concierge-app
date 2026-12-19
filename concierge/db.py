@@ -39,6 +39,16 @@ revoked_logins = Table(
 )
 
 
+# 画面で変えた設定（キー = app.config の名前。API キーは暗号化して入れる）
+settings = Table(
+    'concierge_settings', metadata,
+    Column('key', String(100), primary_key=True),
+    Column('value', Text),
+    Column('updated_at', DateTime(timezone=True)),
+    Column('updated_by', String(200)),
+)
+
+
 def normalize_url(url):
     """postgresql:// は psycopg2 で使う（SQLAlchemy 2.1 の既定は psycopg 3 で、入れていない）"""
     for prefix in ('postgres://', 'postgresql://'):
@@ -128,6 +138,31 @@ class Database:
             rows = c.execute(select(conversations).where(conversations.c.sub == sub)
                              .order_by(conversations.c.id.desc()).limit(limit)).mappings().all()
             return [dict(r) for r in rows]
+
+    # 設定 -------------------------------------------------------------
+    def get_settings(self):
+        self.ensure()
+        with self.engine.connect() as c:
+            return {r.key: r.value for r in c.execute(select(settings.c.key, settings.c.value))}
+
+    def save_settings(self, values, updated_by):
+        self.ensure()
+        with self.engine.begin() as c:
+            existing = set(c.execute(select(settings.c.key)).scalars())
+            for key, value in values.items():
+                row = {'value': value, 'updated_at': now(), 'updated_by': updated_by}
+                if key in existing:
+                    c.execute(settings.update().where(settings.c.key == key).values(**row))
+                else:
+                    c.execute(settings.insert().values(key=key, **row))
+
+    def settings_updated(self):
+        """最後に設定を変えた日時と人"""
+        self.ensure()
+        with self.engine.connect() as c:
+            row = c.execute(select(settings.c.updated_at, settings.c.updated_by)
+                            .order_by(settings.c.updated_at.desc()).limit(1)).first()
+            return {'at': _as_utc(row[0]), 'by': row[1]} if row else None
 
     # ログアウトの連絡 ---------------------------------------------------
     def revoke(self, sid=None, sub=None):
