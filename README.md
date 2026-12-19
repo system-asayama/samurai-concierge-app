@@ -1,6 +1,6 @@
 # samurai-concierge-app（AIコンシェルジュ）
 
-顧問先の経営者が **声で話しかけられる AI アシスタント**。Gemini Live でリアルタイムに会話し、
+顧問先の経営者が **声で話しかけられる AI アシスタント**。Gemini Live か OpenAI Realtime（設定画面で選ぶ）でリアルタイムに会話し、
 キャラクターが 12 の表情で反応する。ログインはセントラルログイン（central-login-system の OIDC）。
 
 ## 第1段階でできること
@@ -23,14 +23,18 @@
 
 - 一時トークンは 1 回だけ・数分で期限切れ。モデル・人格（システム指示）・声・関数を固定して埋め込むので、
   ブラウザから指示を書き換えられない
+- OpenAI のときは ② で OpenAI の一時キー（client secret。2 分で期限切れ）を作り、③ は OpenAI Realtime の
+  WebSocket（24kHz の音声）になる。OpenAI は会話中に設定を変えられる仕組みなので、Gemini ほど固くは
+  人格・声を固定できない（変えられるのは、その一時キーで始めた 1 回の会話の中だけ）
 - 表情は AI が `set_expression` 関数で選ぶ。聞いている・話しているなどは画面が音から自動で切り替える
 
 ## 設定
 
 ### アプリの「設定」画面（システム管理者・アプリ管理者）
 
-Gemini の API キー・会話に使うモデル・声・キャラクター名・事務所名・会話の上限は、
-アプリにログインして右上の「設定」（`/settings`）で変えられる。サーバーの作業は要らない。
+使う AI（Gemini Live / OpenAI Realtime）・それぞれの API キー・モデル・声・キャラクター名・事務所名・
+会話の上限は、アプリにログインして右上の「設定」（`/settings`）で変えられる。サーバーの作業は要らない。
+両方の API キーを入れておけば、「会話に使う AI」を切り替えるだけでどちらでも話せる（次の会話から反映）。
 
 - 保存した値は DB（`concierge_settings`）に入り、下の環境変数より優先する。空にすると環境変数の値に戻る
 - API キーは `SECRET_KEY` から作った鍵で暗号化して保存し、画面には末尾 4 文字しか出さない。
@@ -45,6 +49,10 @@ Gemini の API キー・会話に使うモデル・声・キャラクター名�
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | セントラルの「連携アプリ」に登録して表示された値 |
 | `GEMINI_API_KEY` | 任意。Google AI Studio の API キー（ふつうは設定画面で入れる） |
 | `SECRET_KEY` | 任意。無ければクライアントシークレットから作る（設定画面の API キーの暗号化にも使う） |
+| `AI_PROVIDER` | 任意。`gemini`（既定）か `openai` |
+| `OPENAI_API_KEY` | 任意。OpenAI の API キー（ふつうは設定画面で入れる） |
+| `OPENAI_REALTIME_MODEL` / `OPENAI_VOICE` | 任意。既定 `gpt-realtime-2.1` / `marin` |
+| `OPENAI_TRANSCRIBE_MODEL` | 任意。相手の声の文字起こし。既定 `gpt-transcribe` |
 | `GEMINI_LIVE_MODEL` | 任意。既定 `gemini-3.1-flash-live-preview` |
 | `GEMINI_VOICE` | 任意。既定 `Puck`（Charon / Kore / Fenrir / Aoede など） |
 | `CHARACTER_NAME` / `OFFICE_NAME` | 任意。キャラクター名（既定「サムライくん」）・事務所名 |

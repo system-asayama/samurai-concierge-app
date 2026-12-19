@@ -9,35 +9,46 @@
 <main class="settings">
   {% with msgs = get_flashed_messages() %}{% for m in msgs %}<p class="notice ok">{{ m }}</p>{% endfor %}{% endwith %}
   {% for e in errors %}<p class="notice error">{{ e }}</p>{% endfor %}
-  <p class="muted">ここで保存した値は、すべての会社・利用者の会話に使われます。空のままの項目は、サーバーの設定（環境変数）の値を使います。</p>
+  <p class="muted">ここで保存した値は、すべての会社・利用者の会話に使われます。空のままの項目は、サーバーの設定（環境変数）の値を使います。API キーは暗号化して保存し、画面には末尾 4 文字だけ出します。</p>
 
   <form method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    {% for key, label, kind, help in fields %}
-      <div class="field">
-        <label for="{{ key }}">{{ label }}</label>
-        {% if kind == 'secret' %}
-          <p class="current">
-            {% if key_source == 'app' %}設定済み（{{ key_mask }}）
-            {% elif key_source == 'env' %}サーバーの設定を使用中（{{ key_mask }}）
-            {% else %}<span class="warn">まだ設定されていません。入れないと会話を始められません</span>{% endif %}
-          </p>
-          {% if key_unreadable %}<p class="notice error">保存したキーが読めなくなっています（サーバーの SECRET_KEY が変わったため）。入れ直してください。</p>{% endif %}
-          <input type="password" id="{{ key }}" name="{{ key }}" placeholder="{{ '変えるときだけ入力' if key_source else 'AIza…' }}" autocomplete="new-password">
-          {% if key_source == 'app' %}
-            <label class="check"><input type="checkbox" name="{{ key }}_clear" value="1"> 画面で保存したキーを消す</label>
+    {% for title, fields in sections %}
+    <fieldset>
+      <legend>{{ title }}{% if (title == providers.gemini and cfg.AI_PROVIDER == 'gemini') or (title == providers.openai and cfg.AI_PROVIDER == 'openai') %} <span class="badge">使用中</span>{% endif %}</legend>
+      {% for key, label, kind, help in fields %}
+        <div class="field">
+          <label for="{{ key }}">{{ label }}</label>
+          {% if kind == 'secret' %}
+            {% set k = keys[key] %}
+            <p class="current">
+              {% if k.source == 'app' %}設定済み（{{ k.mask }}）
+              {% elif k.source == 'env' %}サーバーの設定を使用中（{{ k.mask }}）
+              {% else %}<span class="warn">まだ設定されていません</span>{% endif %}
+            </p>
+            {% if k.unreadable %}<p class="notice error">保存したキーが読めなくなっています（サーバーの SECRET_KEY が変わったため）。入れ直してください。</p>{% endif %}
+            <input type="password" id="{{ key }}" name="{{ key }}" placeholder="{{ '変えるときだけ入力' if k.source else 'キーを貼り付け' }}" autocomplete="new-password">
+            {% if k.source == 'app' %}
+              <label class="check"><input type="checkbox" name="{{ key }}_clear" value="1"> 画面で保存したキーを消す</label>
+            {% endif %}
+          {% elif kind == 'provider' %}
+            <select id="{{ key }}" name="{{ key }}">
+              <option value="">サーバーの設定（{{ providers.get(env[key], env[key]) }}）</option>
+              {% for value, name in providers.items() %}<option value="{{ value }}" {{ 'selected' if stored.get(key) == value }}>{{ name }}</option>{% endfor %}
+            </select>
+          {% elif kind == 'voice' %}
+            <select id="{{ key }}" name="{{ key }}">
+              <option value="">サーバーの設定（{{ env[key] }}）</option>
+              {% for v in voices[key] %}<option value="{{ v }}" {{ 'selected' if stored.get(key) == v }}>{{ v }}</option>{% endfor %}
+            </select>
+          {% else %}
+            <input type="{{ 'number' if kind == 'int' else 'text' }}" id="{{ key }}" name="{{ key }}"
+                   value="{{ stored.get(key) or '' }}" placeholder="{{ env[key] }}">
           {% endif %}
-        {% elif kind == 'voice' %}
-          <select id="{{ key }}" name="{{ key }}">
-            <option value="">サーバーの設定（{{ env[key] }}）</option>
-            {% for v in voices %}<option value="{{ v }}" {{ 'selected' if stored.get(key) == v }}>{{ v }}</option>{% endfor %}
-          </select>
-        {% else %}
-          <input type="{{ 'number' if kind == 'int' else 'text' }}" id="{{ key }}" name="{{ key }}"
-                 value="{{ stored.get(key) or '' }}" placeholder="{{ env[key] }}">
-        {% endif %}
-        {% if help %}<p class="help">{{ help }}</p>{% endif %}
-      </div>
+          {% if help %}<p class="help">{{ help }}</p>{% endif %}
+        </div>
+      {% endfor %}
+    </fieldset>
     {% endfor %}
     <button class="btn primary">保存</button>
   </form>

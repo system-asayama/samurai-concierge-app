@@ -2,7 +2,8 @@
 {% block body %}
 <div class="app" id="app"
      data-character-name="{{ cfg.CHARACTER_NAME }}"
-     data-gemini-ready="{{ '1' if gemini_ready else '0' }}"
+     data-ai-ready="{{ '1' if ai_ready else '0' }}"
+     data-provider-name="{{ provider_name }}"
      data-is-admin="{{ '1' if is_admin else '0' }}">
   <header class="topbar">
     <div class="who">

@@ -1,10 +1,15 @@
-"""Gemini Live への接続の準備
+"""音声 AI（Gemini Live / OpenAI Realtime）への接続の準備
 
-ブラウザに API キーを渡さないため、サーバーで「一時トークン」（1 回だけ・数分で期限切れ）を作って渡す。
-トークンにはモデル・人格（システム指示）・声・使える関数を固定して埋め込むので、
-ブラウザ側で指示を書き換えて別の使い方をされることはない。
+ブラウザに API キーを渡さないため、サーバーで「一時トークン」（数分で期限切れ）を作って渡す。
+- Gemini：トークンにモデル・人格（システム指示）・声・使える関数を固定して埋め込む。
+  ブラウザ側で指示を書き換えて別の使い方をされることはない
+- OpenAI：一時キー（client secret）に同じ設定を入れて作る。OpenAI は会話中に session.update で
+  設定を変えられる仕組みのため、Gemini ほど固くは固定できない（使えるのはその一時キーの会話だけ）
 """
 from datetime import datetime, timedelta, timezone
+
+OPENAI_CLIENT_SECRETS_URL = 'https://api.openai.com/v1/realtime/client_secrets'
+OPENAI_REALTIME_WS = 'wss://api.openai.com/v1/realtime'
 
 # キャラクターの表情。AI が set_expression で選ぶ「気持ち」と、
 # 画面が自動で切り替える「状態」（待機・聞いている・考え中・話している）を合わせて 12 枚。
@@ -126,3 +131,73 @@ def create_ephemeral_token(cfg, user):
         # lock_additional_fields を渡さない＝上の設定をすべて固定（ブラウザから変えられない）
     ))
     return token.name, expire
+
+
+# OpenAI Realtime ---------------------------------------------------------------
+
+def _lower_types(schema):
+    """Gemini の型名（'STRING' など）を JSON Schema の型名（'string'）にする"""
+    if isinstance(schema, dict):
+        return {k: (v.lower() if k == 'type' and isinstance(v, str) else _lower_types(v))
+                for k, v in schema.items()}
+    if isinstance(schema, list):
+        return [_lower_types(v) for v in schema]
+    return schema
+
+
+def openai_session(cfg, user):
+    """OpenAI Realtime のセッション設定（一時キーに入れる）"""
+    return {
+        'type': 'realtime',
+        'model': cfg['OPENAI_REALTIME_MODEL'],
+        'instructions': system_instruction(cfg, user),
+        'output_modalities': ['audio'],
+        'audio': {
+            'input': {
+                'format': {'type': 'audio/pcm', 'rate': 24000},
+                'transcription': {'model': cfg['OPENAI_TRANSCRIBE_MODEL'], 'language': 'ja'},
+                'turn_detection': {'type': 'server_vad', 'interrupt_response': True, 'create_response': True},
+            },
+            'output': {
+                'format': {'type': 'audio/pcm', 'rate': 24000},
+                'voice': cfg['OPENAI_VOICE'],
+            },
+        },
+        'tools': [{
+            'type': 'function',
+            'name': SET_EXPRESSION['name'],
+            'description': SET_EXPRESSION['description'],
+            'parameters': _lower_types(SET_EXPRESSION['parameters']),
+        }],
+        'tool_choice': 'auto',
+    }
+
+
+def create_openai_client_secret(cfg, user):
+    """OpenAI の一時キーを作る。返り値は (一時キー, 期限)"""
+    import requests
+
+    r = requests.post(
+        OPENAI_CLIENT_SECRETS_URL,
+        headers={'Authorization': 'Bearer ' + cfg['OPENAI_API_KEY'], 'Content-Type': 'application/json'},
+        json={'expires_after': {'anchor': 'created_at', 'seconds': 120},
+              'session': openai_session(cfg, user)},
+        timeout=20,
+    )
+    if r.status_code >= 400:
+        # API キーは出さない。OpenAI のエラーの中身だけ記録する
+        raise RuntimeError(f'OpenAI client_secrets {r.status_code}: {r.text[:500]}')
+    j = r.json()
+    return j['value'], datetime.fromtimestamp(j['expires_at'], timezone.utc)
+
+
+def start_session(cfg, user):
+    """選んでいる AI の会話の準備。ブラウザに渡すもの（API キーは含めない）を返す"""
+    if cfg['AI_PROVIDER'] == 'openai':
+        token, expire = create_openai_client_secret(cfg, user)
+        return {'provider': 'openai', 'token': token, 'expires_at': expire.isoformat(),
+                'model': cfg['OPENAI_REALTIME_MODEL'],
+                'url': OPENAI_REALTIME_WS + '?model=' + cfg['OPENAI_REALTIME_MODEL']}
+    token, expire = create_ephemeral_token(cfg, user)
+    return {'provider': 'gemini', 'token': token, 'expires_at': expire.isoformat(),
+            'model': cfg['GEMINI_LIVE_MODEL'], 'setup': live_config(cfg, user)}

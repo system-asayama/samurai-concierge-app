@@ -1,10 +1,12 @@
-// マイクの音声を 16kHz・16bit PCM にして 40ms ごとに送る
+// マイクの音声を 16bit PCM（Gemini は 16kHz、OpenAI は 24kHz）にして 40ms ごとに送る
 class CaptureProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.ratio = sampleRate / 16000;
+    const target = (options && options.processorOptions && options.processorOptions.targetRate) || 16000;
+    this.size = Math.round(target * 0.04);
+    this.ratio = sampleRate / target;
     this.pos = 0;
-    this.buf = new Int16Array(640);
+    this.buf = new Int16Array(this.size);
     this.n = 0;
     this.sum = 0;
   }
@@ -12,7 +14,7 @@ class CaptureProcessor extends AudioWorkletProcessor {
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
     for (let i = 0; i < ch.length; i++) this.sum += ch[i] * ch[i];
-    // 簡単な間引き（線形補間）で 16kHz にする
+    // 簡単な間引き（線形補間）で送る速さにする
     while (this.pos < ch.length) {
       const i = Math.floor(this.pos), f = this.pos - i;
       const a = ch[i], b = i + 1 < ch.length ? ch[i + 1] : a;
@@ -21,7 +23,7 @@ class CaptureProcessor extends AudioWorkletProcessor {
       if (this.n === this.buf.length) {
         const rms = Math.sqrt(this.sum / (this.buf.length * this.ratio));
         this.port.postMessage({ pcm: this.buf.buffer, rms }, [this.buf.buffer]);
-        this.buf = new Int16Array(640);
+        this.buf = new Int16Array(this.size);
         this.n = 0;
         this.sum = 0;
       }

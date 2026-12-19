@@ -75,7 +75,9 @@ button.link { background:none; border:none; color:var(--navy); cursor:pointer; f
 
 /* 設定 */
 .settings { max-width:640px; margin:0 auto; padding:1rem; }
-.settings form { background:#fff; border:1px solid var(--line); border-radius:12px; padding:1rem 1.2rem; }
+.settings fieldset { background:#fff; border:1px solid var(--line); border-radius:12px; padding:1rem 1.2rem; margin:0 0 1rem; }
+.settings legend { font-weight:700; padding:0 .4rem; }
+.settings .badge { font-size:.75rem; background:var(--navy); color:#fff; border-radius:999px; padding:.1em .6em; vertical-align:middle; }
 .settings .field { margin-bottom:1.1rem; }
 .settings .field > label { display:block; font-weight:700; margin-bottom:.3rem; }
 .settings input[type=text], .settings input[type=password], .settings input[type=number], .settings select { width:100%; box-sizing:border-box; padding:.55em .7em; border:1px solid var(--line); border-radius:8px; font-size:1rem; }

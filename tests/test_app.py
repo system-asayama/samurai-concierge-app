@@ -281,3 +281,83 @@ def test_unreadable_key_after_secret_change(tmp_path):
     c2 = login_as(app2, 'system_admin')
     assert c2.post('/api/live/start', headers=H).status_code == 503
     assert '読めなくなっています' in c2.get('/settings').get_data(as_text=True)
+
+
+# OpenAI Realtime ---------------------------------------------------------
+
+class FakeResp:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+        self.text = json.dumps(body)
+
+    def json(self):
+        return self._body
+
+
+def test_openai_selected_in_settings(tmp_path, monkeypatch):
+    import requests
+    calls = []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append({'url': url, 'headers': headers, 'json': json})
+        return FakeResp(200, {'value': 'ek_temp123', 'expires_at': 1900000000, 'session': {}})
+
+    monkeypatch.setattr(requests, 'post', fake_post)
+    app = make_app(tmp_path, GEMINI_API_KEY='')
+    c = login_as(app, 'system_admin')
+
+    # OpenAI を選んでもキーが無ければ始められない
+    r = c.post('/settings', data={'csrf': csrf_of(c), 'AI_PROVIDER': 'openai'}, follow_redirects=True)
+    assert 'OpenAI Realtime の API キーがまだ無い' in r.get_data(as_text=True)
+    assert c.post('/api/live/start', headers=H).status_code == 503
+    assert 'OpenAI Realtime の API キーがまだです' not in c.get('/').get_data(as_text=True)  # 文言は JS 側
+    assert 'data-ai-ready="0"' in c.get('/').get_data(as_text=True)
+
+    c.post('/settings', data={'csrf': csrf_of(c), 'AI_PROVIDER': 'openai', 'OPENAI_API_KEY': 'sk-proj-SECRET9876',
+                              'OPENAI_VOICE': 'cedar'})
+    assert 'data-ai-ready="1"' in c.get('/').get_data(as_text=True)
+    stored = app.extensions['concierge_db'].get_settings()
+    assert stored['OPENAI_API_KEY'].startswith('enc:') and 'SECRET9876' not in stored['OPENAI_API_KEY']
+
+    r = c.post('/api/live/start', headers=H)
+    assert r.status_code == 200, r.json
+    j = r.json
+    assert j['provider'] == 'openai' and j['token'] == 'ek_temp123'
+    assert j['url'] == 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1'
+    assert 'sk-proj-SECRET9876' not in json.dumps(j)          # API キーはブラウザに渡さない
+
+    call = calls[-1]
+    assert call['url'] == 'https://api.openai.com/v1/realtime/client_secrets'
+    assert call['headers']['Authorization'] == 'Bearer sk-proj-SECRET9876'
+    sess = call['json']['session']
+    assert sess['type'] == 'realtime' and sess['model'] == 'gpt-realtime-2.1'
+    assert sess['audio']['output']['voice'] == 'cedar'
+    assert sess['audio']['input']['format'] == {'type': 'audio/pcm', 'rate': 24000}
+    tool = sess['tools'][0]
+    assert tool['type'] == 'function' and tool['name'] == 'set_expression'
+    assert tool['parameters']['type'] == 'object'
+    assert tool['parameters']['properties']['expression']['type'] == 'string'
+    assert '開発' not in sess['instructions'] and '管理 花子' in sess['instructions']
+    assert call['json']['expires_after']['seconds'] <= 600
+
+    conv = app.extensions['concierge_db'].get_conversation(j['conversation_id'])
+    assert conv['model'] == 'openai:gpt-realtime-2.1'
+
+
+def test_openai_error_is_502_and_key_not_leaked(tmp_path, monkeypatch, caplog):
+    import requests
+    monkeypatch.setattr(requests, 'post',
+                        lambda *a, **k: FakeResp(401, {'error': {'message': 'Incorrect API key'}}))
+    app = make_app(tmp_path, AI_PROVIDER='openai', OPENAI_API_KEY='sk-bad-LEAKCHECK')
+    c = login_as(app, 'app_manager')
+    r = c.post('/api/live/start', headers=H)
+    assert r.status_code == 502
+    assert 'LEAKCHECK' not in r.get_data(as_text=True) and 'LEAKCHECK' not in caplog.text
+
+
+def test_voice_must_match_provider(app):
+    c = login_as(app, 'system_admin')
+    html = c.post('/settings', data={'csrf': csrf_of(c), 'OPENAI_VOICE': 'Puck'}).get_data(as_text=True)
+    assert '声を一覧から' in html
+    html = c.post('/settings', data={'csrf': csrf_of(c), 'AI_PROVIDER': 'claude'}).get_data(as_text=True)
+    assert '使う AI を一覧から' in html

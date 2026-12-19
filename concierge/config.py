@@ -39,6 +39,13 @@ class Config:
     GEMINI_LIVE_MODEL = os.environ.get('GEMINI_LIVE_MODEL') or 'gemini-3.1-flash-live-preview'
     # Gemini の既定の声（Puck / Charon / Kore / Fenrir / Aoede / Leda / Orus / Zephyr など）
     GEMINI_VOICE = os.environ.get('GEMINI_VOICE') or 'Puck'
+    # OpenAI Realtime（設定画面で「使う AI」を OpenAI にしたとき）
+    AI_PROVIDER = os.environ.get('AI_PROVIDER') or 'gemini'          # gemini / openai
+    OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY') or ''
+    OPENAI_REALTIME_MODEL = os.environ.get('OPENAI_REALTIME_MODEL') or 'gpt-realtime-2.1'
+    OPENAI_VOICE = os.environ.get('OPENAI_VOICE') or 'marin'
+    # 相手の声の文字起こしに使うモデル
+    OPENAI_TRANSCRIBE_MODEL = os.environ.get('OPENAI_TRANSCRIBE_MODEL') or 'gpt-transcribe'
     # 1 回の会話（接続）の長さの上限（分）。音声の Live セッションは 15 分程度が上限
     LIVE_SESSION_MINUTES = _int('LIVE_SESSION_MINUTES', 15)
     # 1 人が 1 時間に始められる会話の数（API の使いすぎを防ぐ）

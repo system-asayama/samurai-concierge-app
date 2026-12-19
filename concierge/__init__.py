@@ -9,7 +9,7 @@ from . import live
 from .auth import current_user, init_auth, login_required, oidc_configured
 from .config import Config
 from .db import Database
-from .settings import bp as settings_bp, effective_config, is_admin
+from .settings import PROVIDERS, api_key, bp as settings_bp, effective_config, is_admin
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +58,8 @@ def create_app(overrides=None, init_db=True):
         return render_template(
             'talk.html', user=user, cfg=cfg,
             images=_character_images(), can_switch=oidc_configured(),
-            gemini_ready=bool(cfg['GEMINI_API_KEY']), is_admin=is_admin(user))
+            ai_ready=bool(api_key(cfg)), provider=cfg['AI_PROVIDER'],
+            provider_name=PROVIDERS[cfg['AI_PROVIDER']], is_admin=is_admin(user))
 
     @app.route('/api/live/start', methods=['POST'])
     @login_required
@@ -67,24 +68,19 @@ def create_app(overrides=None, init_db=True):
         _require_same_origin()
         cfg = effective_config()
         user = current_user()
-        if not cfg['GEMINI_API_KEY']:
-            return jsonify(error='Gemini の API キーが設定されていません。管理者に連絡してください'), 503
+        if not api_key(cfg):
+            return jsonify(error=f"{PROVIDERS[cfg['AI_PROVIDER']]} の API キーが設定されていません。"
+                                 '管理者に連絡してください'), 503
         since = datetime.now(timezone.utc) - timedelta(hours=1)
         if db.count_recent_conversations(user['sub'], since) >= cfg['LIVE_SESSIONS_PER_HOUR']:
             return jsonify(error='短い時間に会話を始めすぎています。少し時間をおいてください'), 429
         try:
-            token, expire = live.create_ephemeral_token(cfg, user)
+            started = live.start_session(cfg, user)
         except Exception:   # noqa: BLE001
-            log.exception('Gemini の一時トークンを作れませんでした')
+            log.exception('AI の一時トークンを作れませんでした（%s）', cfg['AI_PROVIDER'])
             return jsonify(error='AI に接続できませんでした。少し時間をおいてもう一度お試しください'), 502
-        conversation_id = db.start_conversation(user, cfg['GEMINI_LIVE_MODEL'])
-        return jsonify(
-            conversation_id=conversation_id,
-            token=token,
-            expires_at=expire.isoformat(),
-            max_minutes=cfg['LIVE_SESSION_MINUTES'],
-            setup=live.live_config(cfg, user),
-        )
+        conversation_id = db.start_conversation(user, f"{started['provider']}:{started['model']}")
+        return jsonify(conversation_id=conversation_id, max_minutes=cfg['LIVE_SESSION_MINUTES'], **started)
 
     @app.route('/api/conversations/<int:conversation_id>/messages', methods=['POST'])
     @login_required
